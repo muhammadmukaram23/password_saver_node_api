@@ -1,0 +1,154 @@
+models/UserDevice.js
+javascript
+const User = require('./User');
+const Device = require('./Device');
+
+class UserDevice {
+    constructor(userData, deviceData) {
+        this.user = new User(userData);
+        this.device = new Device(deviceData);
+    }
+}
+
+module.exports = UserDevice;
+
+this is exmaple for models for the joins query i we want
+const pool = require('../config/db');
+const UserDevice = require('../models/UserDevice');
+
+// Get all devices with their user information
+const getAllDevicesWithUsers = async (req, res) => {
+    try {
+        const [rows] = await pool.query(
+            `SELECT 
+                d.*, 
+                u.user_id as user_user_id, 
+                u.username, 
+                u.email, 
+                u.created_at as user_created_at
+             FROM devices d
+             JOIN users u ON d.user_id = u.user_id`
+        );
+
+        const results = rows.map(row => {
+            const userData = {
+                user_id: row.user_user_id,
+                username: row.username,
+                email: row.email,
+                created_at: row.user_created_at
+            };
+            
+            const deviceData = {
+                device_id: row.device_id,
+                user_id: row.user_id,
+                device_name: row.device_name,
+                device_type: row.device_type,
+                created_at: row.created_at
+            };
+            
+            return new UserDevice(userData, deviceData);
+        });
+
+        res.json(results);
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: 'Server Error' });
+    }
+};
+
+// Get single device with user information
+const getDeviceWithUser = async (req, res) => {
+    try {
+        const [rows] = await pool.query(
+            `SELECT 
+                d.*, 
+                u.user_id as user_user_id, 
+                u.username, 
+                u.email, 
+                u.created_at as user_created_at
+             FROM devices d
+             JOIN users u ON d.user_id = u.user_id
+             WHERE d.device_id = ?`,
+            [req.params.id]
+        );
+
+        if (rows.length === 0) {
+            return res.status(404).json({ message: 'Device not found' });
+        }
+
+        const row = rows[0];
+        const userData = {
+            user_id: row.user_user_id,
+            username: row.username,
+            email: row.email,
+            created_at: row.user_created_at
+        };
+        
+        const deviceData = {
+            device_id: row.device_id,
+            user_id: row.user_id,
+            device_name: row.device_name,
+            device_type: row.device_type,
+            created_at: row.created_at
+        };
+
+        res.json(new UserDevice(userData, deviceData));
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: 'Server Error' });
+    }
+};
+
+// Get all devices for a specific user
+const getUserWithDevices = async (req, res) => {
+    try {
+        // First get user info
+        const [userRows] = await pool.query(
+            'SELECT * FROM users WHERE user_id = ?',
+            [req.params.userId]
+        );
+
+        if (userRows.length === 0) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+
+        // Then get all devices for this user
+        const [deviceRows] = await pool.query(
+            'SELECT * FROM devices WHERE user_id = ?',
+            [req.params.userId]
+        );
+
+        const response = {
+            user: new User(userRows[0]),
+            devices: deviceRows.map(d => new Device(d))
+        };
+
+        res.json(response);
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: 'Server Error' });
+    }
+};
+
+module.exports = {
+    getAllDevicesWithUsers,
+    getDeviceWithUser,
+    getUserWithDevices
+};
+
+
+const express = require('express');
+const router = express.Router();
+const userDeviceController = require('../controllers/userDeviceController');
+const authenticateToken = require('../middlewares/auth');
+
+// Apply authentication middleware
+router.use(authenticateToken);
+
+// Device-User relationship routes
+router.get('/devices-with-users', userDeviceController.getAllDevicesWithUsers);
+router.get('/device-with-user/:id', userDeviceController.getDeviceWithUser);
+router.get('/user-with-devices/:userId', userDeviceController.getUserWithDevices);
+
+module.exports = router;
+
